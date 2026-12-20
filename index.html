@@ -40,11 +40,14 @@
   td { padding: 10px 8px; border-bottom: 1px solid #2b7a5c; }
   td.n { text-align: right; font-weight: 800; color: #ffd23f; }
   .winner { font-size: 2rem; font-weight: 800; text-align: center; margin: 18px 0; color: #ffd23f; }
+  #mute { position: fixed; top: 10px; right: 10px; z-index: 5; width: 52px; height: 52px; font-size: 1.6rem; background: #1d5a44; }
   .snow { position: fixed; top: -2em; pointer-events: none; animation: fall linear forwards; font-size: 1.6rem; }
   @keyframes fall { to { transform: translateY(110vh) rotate(360deg); } }
 </style>
 </head>
 <body>
+
+<button id="mute" aria-label="Sound on or off">🔊</button>
 
 <section id="setup" class="screen on">
   <h1>🎄 Finish the Christmas Song! 🎅</h1>
@@ -141,6 +144,7 @@ $("remP").onclick = () => { names.pop(); drawPlayers(); };
 function show(id) { document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id)); window.scrollTo(0, 0); }
 
 $("start").onclick = () => {
+  startAudio();
   names = names.map((n, i) => n.trim() || "Player " + (i + 1));
   const total = names.length * perPlayer;
   deck = [];
@@ -176,6 +180,7 @@ function pick(btn, ok, ans, p) {
   if (answered) return;
   answered = true;
   if (ok) scores[p]++;
+  sfx(ok);
   $("choices").querySelectorAll("button").forEach(b => b.classList.add(b.textContent === ans ? "right" : "wrong"));
   $("lyric").querySelector(".blank").textContent = ans;
   $("feedback").textContent = ok ? CHEERS[Math.floor(Math.random() * CHEERS.length)] : `Nice try! It's "${ans}" 🎄`;
@@ -212,6 +217,50 @@ function snow(n) {
     s.addEventListener("animationend", () => s.remove());
   }
 }
+
+// --- Sound: everything synthesized, no audio files ---
+let ac, master, muted = false;
+const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+// Jingle Bells chorus (public domain), note + beats
+const TUNE = "E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E.5 E.5 E1 D1 D1 E1 D2 G2 E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E.5 E.5 G1 G1 F1 D1 C4"
+  .split(" ").map(x => [523.25 * 2 ** (SEMI[x[0]] / 12), +x.slice(1)]);
+const BEAT = 0.28;
+
+function tone(freq, t, dur, vol, type = "triangle") {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(master);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+function loopTune() {
+  let t = ac.currentTime + 0.1;
+  TUNE.forEach(([f, b]) => { tone(f, t, BEAT * b * 0.9, 0.07); t += BEAT * b; });
+  setTimeout(loopTune, (t - ac.currentTime) * 1000 + 600);
+}
+function startAudio() { // must run inside a tap, or phones block it
+  if (!ac) {
+    if (navigator.audioSession) navigator.audioSession.type = "playback"; // lets newer iPhones play with the silent switch on
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); master.gain.value = muted ? 0 : 1; master.connect(ac.destination);
+    loopTune();
+  }
+  ac.resume();
+}
+function sfx(ok) {
+  if (!ac) return;
+  const t = ac.currentTime;
+  if (ok) [1046.5, 1318.5, 1568, 2093].forEach((f, i) => tone(f, t + i * 0.08, 0.35, 0.18));
+  else [392, 311].forEach((f, i) => tone(f, t + i * 0.2, 0.35, 0.15, "sine"));
+}
+$("mute").onclick = () => {
+  muted = !muted;
+  $("mute").textContent = muted ? "🔇" : "🔊";
+  startAudio();
+  master.gain.value = muted ? 0 : 1;
+};
 
 drawPlayers();
 </script>
