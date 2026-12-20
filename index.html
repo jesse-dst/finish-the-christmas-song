@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Finish the Christmas Song!</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  button { font: inherit; border: 0; border-radius: 14px; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #0f3d2e; color: #fff; min-height: 100vh; }
+  .screen { display: none; padding: 20px; max-width: 760px; margin: 0 auto; }
+  .screen.on { display: block; }
+  h1 { font-size: 2.3rem; margin: 10px 0 4px; color: #ffd23f; text-align: center; }
+  h2 { margin: 22px 0 8px; font-size: 1.2rem; }
+  .muted { color: #b9d8c9; font-size: 1rem; text-align: center; }
+  .players input { font: inherit; font-size: 1.15rem; padding: 12px; border-radius: 10px; border: 0; margin: 5px 0; width: 100%; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { padding: 12px 18px; background: #1d5a44; color: #fff; font-size: 1.1rem; border: 3px solid transparent; }
+  .chip.sel { border-color: #ffd23f; background: #2b7a5c; }
+  .small { padding: 10px 16px; background: #1d5a44; color: #fff; }
+  .big { display: block; width: 100%; padding: 18px; font-size: 1.5rem; font-weight: 800; background: #d7263d; color: #fff; margin-top: 22px; }
+  .big:disabled { opacity: .4; }
+
+  .bar { display: flex; justify-content: space-between; font-weight: 700; color: #b9d8c9; }
+  .turn { text-align: center; font-size: 1.9rem; font-weight: 800; color: #ffd23f; margin: 14px 0 6px; }
+  .song { text-align: center; color: #b9d8c9; font-style: italic; }
+  .lyric { background: #fff; color: #1b2b25; border-radius: 18px; padding: 22px; font-size: 1.6rem; line-height: 1.4; text-align: center; margin: 12px 0 16px; font-weight: 600; }
+  .blank { display: inline-block; min-width: 90px; border-bottom: 4px solid #d7263d; color: #d7263d; }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .choices button { padding: 22px 10px; font-size: 1.35rem; font-weight: 700; color: #fff; min-height: 84px; }
+  .choices button:nth-child(1) { background: #d7263d; }
+  .choices button:nth-child(2) { background: #2a7de1; }
+  .choices button:nth-child(3) { background: #e8912d; }
+  .choices button:nth-child(4) { background: #7b4ec9; }
+  .choices button.right { background: #2fb344 !important; outline: 5px solid #fff; }
+  .choices button.wrong { opacity: .35; }
+  .feedback { text-align: center; font-size: 1.6rem; font-weight: 800; min-height: 2.2em; margin-top: 14px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 1.25rem; margin-top: 10px; }
+  td { padding: 10px 8px; border-bottom: 1px solid #2b7a5c; }
+  td.n { text-align: right; font-weight: 800; color: #ffd23f; }
+  .winner { font-size: 2rem; font-weight: 800; text-align: center; margin: 18px 0; color: #ffd23f; }
+  .snow { position: fixed; top: -2em; pointer-events: none; animation: fall linear forwards; font-size: 1.6rem; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<section id="setup" class="screen on">
+  <h1>🎄 Finish the Christmas Song! 🎅</h1>
+  <div class="muted">Take turns. Pick the word that finishes the song. Get it right for a point!</div>
+
+  <h2>Players</h2>
+  <div class="players" id="players"></div>
+  <div class="row"><button class="small" id="addP">+ Add player</button><button class="small" id="remP">− Remove</button></div>
+
+  <h2>Questions per player</h2>
+  <div class="row" id="rounds"></div>
+
+  <button class="big" id="start">Start! 🎶</button>
+</section>
+
+<section id="play" class="screen">
+  <div class="bar"><span id="qnum"></span><span id="mini"></span></div>
+  <div class="turn" id="turn"></div>
+  <div class="song" id="song"></div>
+  <div class="lyric" id="lyric"></div>
+  <div class="choices" id="choices"></div>
+  <div class="feedback" id="feedback"></div>
+  <button class="big" id="next" hidden>Next ➜</button>
+</section>
+
+<section id="end" class="screen">
+  <h1>🎁 Final Scores 🎁</h1>
+  <div class="winner" id="winner"></div>
+  <table id="final"></table>
+  <button class="big" id="again">Play Again</button>
+</section>
+
+<script>
+// Public-domain carols only. [lyric with ___, answer, 3 wrong answers, song]
+const QUESTIONS = [
+  ["Jingle bells, jingle bells, jingle all the ___", "way", ["day", "sleigh", "snow"], "Jingle Bells"],
+  ["Dashing through the snow, in a one-horse open ___", "sleigh", ["car", "door", "barn"], "Jingle Bells"],
+  ["Oh what fun it is to ride in a one-horse open ___", "sleigh", ["bus", "boat", "box"], "Jingle Bells"],
+  ["Deck the halls with boughs of ___", "holly", ["candy", "pine cones", "cookies"], "Deck the Halls"],
+  ["'Tis the season to be ___", "jolly", ["sleepy", "silly", "busy"], "Deck the Halls"],
+  ["We wish you a merry Christmas and a happy ___", "New Year", ["birthday", "Easter", "summer"], "We Wish You a Merry Christmas"],
+  ["Now bring us some figgy ___", "pudding", ["cookies", "pie", "pancakes"], "We Wish You a Merry Christmas"],
+  ["Silent night, holy night, all is calm, all is ___", "bright", ["night", "quiet", "white"], "Silent Night"],
+  ["Sleep in heavenly ___", "peace", ["beds", "clouds", "blankets"], "Silent Night"],
+  ["Joy to the world, the Lord is ___", "come", ["here", "home", "near"], "Joy to the World"],
+  ["Let every heart prepare Him ___", "room", ["food", "gifts", "a song"], "Joy to the World"],
+  ["O Christmas tree, O Christmas tree, how lovely are your ___", "branches", ["presents", "lights", "cookies"], "O Christmas Tree"],
+  ["Up on the housetop, reindeer ___", "pause", ["dance", "sleep", "fly"], "Up on the Housetop"],
+  ["Ho, ho, ho! Who wouldn't ___?", "go", ["know", "snow", "throw"], "Up on the Housetop"],
+  ["Down through the chimney with good Saint ___", "Nick", ["Bob", "Frosty", "Jack"], "Up on the Housetop"],
+  ["Jolly old Saint Nicholas, lean your ear this ___", "way", ["day", "side", "time"], "Jolly Old Saint Nicholas"],
+  ["Hark! The herald angels ___", "sing", ["ring", "dance", "bring"], "Hark! The Herald Angels Sing"],
+  ["O come, all ye faithful, joyful and ___", "triumphant", ["sleepy", "hungry", "happy"], "O Come, All Ye Faithful"],
+  ["On the first day of Christmas my true love gave to me a partridge in a ___", "pear tree", ["pine tree", "apple tree", "teacup"], "The Twelve Days of Christmas"],
+  ["Five golden ___", "rings", ["eggs", "bells", "geese"], "The Twelve Days of Christmas"],
+  ["Away in a manger, no crib for a ___", "bed", ["head", "sled", "dog"], "Away in a Manger"],
+  ["The little Lord Jesus laid down His sweet ___", "head", ["bed", "hat", "toys"], "Away in a Manger"],
+  ["The cattle are lowing, the Baby ___", "awakes", ["sleeps", "laughs", "sings"], "Away in a Manger"],
+  ["Good King Wenceslas looked out on the feast of Stephen, when the snow lay round about, deep and crisp and ___", "even", ["cold", "white", "crunchy"], "Good King Wenceslas"],
+  ["God rest ye merry, ___", "gentlemen", ["reindeer", "children", "snowmen"], "God Rest Ye Merry, Gentlemen"],
+  ["O tidings of comfort and ___", "joy", ["toys", "cake", "snow"], "God Rest Ye Merry, Gentlemen"],
+  ["Angels we have heard on ___", "high", ["the radio", "the roof", "TV"], "Angels We Have Heard on High"],
+  ["O little town of ___", "Bethlehem", ["Chicago", "the North Pole", "Snowville"], "O Little Town of Bethlehem"],
+  ["Over the river and through the wood, to Grandmother's house we ___", "go", ["row", "drive", "skip"], "Over the River and Through the Wood"],
+  ["The horse knows the way to carry the sleigh through the white and drifted ___", "snow", ["sand", "mud", "leaves"], "Over the River and Through the Wood"],
+  ["Here we come a-wassailing among the leaves so ___", "green", ["brown", "red", "tall"], "Here We Come A-Wassailing"],
+];
+
+const $ = id => document.getElementById(id);
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const CHEERS = ["🎉 Yes! +1", "⭐ Super star! +1", "🎅 Ho ho ho! +1", "🦌 You got it! +1"];
+
+let names = ["Player 1", "Player 2"], perPlayer = 5;
+let deck, scores, q, answered;
+
+function drawPlayers() {
+  $("players").innerHTML = names.map((n, i) => `<input data-i="${i}" value="${esc(n)}" maxlength="16" aria-label="Player ${i + 1} name">`).join("");
+  $("players").querySelectorAll("input").forEach(el => el.oninput = () => names[el.dataset.i] = el.value);
+  $("remP").disabled = names.length <= 1;
+  $("addP").disabled = names.length >= 8;
+}
+$("addP").onclick = () => { names.push("Player " + (names.length + 1)); drawPlayers(); };
+$("remP").onclick = () => { names.pop(); drawPlayers(); };
+
+[3, 5, 8].forEach(n => {
+  const b = document.createElement("button");
+  b.className = "chip" + (n === perPlayer ? " sel" : "");
+  b.textContent = n;
+  b.onclick = () => { perPlayer = n; document.querySelectorAll("#rounds .chip").forEach(c => c.classList.toggle("sel", c === b)); };
+  $("rounds").appendChild(b);
+});
+
+function show(id) { document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id)); window.scrollTo(0, 0); }
+
+$("start").onclick = () => {
+  names = names.map((n, i) => n.trim() || "Player " + (i + 1));
+  const total = names.length * perPlayer;
+  deck = [];
+  while (deck.length < total) deck.push(...shuffle(QUESTIONS)); // repeats only if more turns than questions
+  deck.length = total;
+  scores = names.map(() => 0);
+  q = 0;
+  show("play");
+  ask();
+};
+
+function ask() {
+  const [line, ans, wrong, song] = deck[q];
+  const p = q % names.length;
+  answered = false;
+  $("qnum").textContent = `Question ${q + 1} of ${deck.length}`;
+  $("mini").textContent = names.map((n, i) => `${n}: ${scores[i]}`).join("  ·  ");
+  $("turn").textContent = `${names[p]}'s turn!`;
+  $("song").textContent = `🎵 ${song}`;
+  $("lyric").innerHTML = esc(line).replace("___", '<span class="blank">?</span>');
+  $("feedback").textContent = "";
+  $("next").hidden = true;
+  $("choices").innerHTML = "";
+  shuffle([ans, ...wrong]).forEach(c => {
+    const b = document.createElement("button");
+    b.textContent = c;
+    b.onclick = () => pick(b, c === ans, ans, p);
+    $("choices").appendChild(b);
+  });
+}
+
+function pick(btn, ok, ans, p) {
+  if (answered) return;
+  answered = true;
+  if (ok) scores[p]++;
+  $("choices").querySelectorAll("button").forEach(b => b.classList.add(b.textContent === ans ? "right" : "wrong"));
+  $("lyric").querySelector(".blank").textContent = ans;
+  $("feedback").textContent = ok ? CHEERS[Math.floor(Math.random() * CHEERS.length)] : `Nice try! It's "${ans}" 🎄`;
+  $("mini").textContent = names.map((n, i) => `${n}: ${scores[i]}`).join("  ·  ");
+  if (ok) snow(12);
+  $("next").textContent = q + 1 < deck.length ? `Next: ${names[(q + 1) % names.length]} ➜` : "See scores! 🏆";
+  $("next").hidden = false;
+}
+
+$("next").onclick = () => { q++; q < deck.length ? ask() : finish(); };
+
+function finish() {
+  const order = names.map((n, i) => [n, scores[i]]).sort((a, b) => b[1] - a[1]);
+  const top = order[0][1];
+  const winners = order.filter(o => o[1] === top).map(o => o[0]);
+  $("winner").textContent = names.length === 1 ? `You got ${top} of ${perPlayer}! 🌟`
+    : winners.length > 1 ? `🤝 It's a tie: ${winners.join(" & ")}!` : `🏆 ${winners[0]} wins! 🏆`;
+  $("final").innerHTML = order.map(([n, s]) => `<tr><td>${winners.includes(n) && names.length > 1 ? "⭐ " : ""}${esc(n)}</td><td class="n">${s}</td></tr>`).join("");
+  show("end");
+  snow(40);
+}
+
+$("again").onclick = () => show("setup");
+
+function snow(n) {
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("div");
+    s.className = "snow";
+    s.textContent = ["❄️", "⭐", "🎁", "🎄"][i % 4];
+    s.style.left = Math.random() * 100 + "vw";
+    s.style.animationDuration = 2 + Math.random() * 2 + "s";
+    s.style.animationDelay = Math.random() * .6 + "s";
+    document.body.appendChild(s);
+    s.addEventListener("animationend", () => s.remove());
+  }
+}
+
+drawPlayers();
+</script>
+</body>
+</html>
