@@ -52,6 +52,7 @@
 <section id="setup" class="screen on">
   <h1>🎄 Finish the Christmas Song! 🎅</h1>
   <div class="muted">Take turns. Pick the word that finishes the song. Get it right for a point!</div>
+  <div class="muted" style="font-size:.8rem">v3 · with music 🎵</div>
 
   <h2>Players</h2>
   <div class="players" id="players"></div>
@@ -178,6 +179,7 @@ function ask() {
 
 function pick(btn, ok, ans, p) {
   if (answered) return;
+  startAudio();
   answered = true;
   if (ok) scores[p]++;
   sfx(ok);
@@ -240,7 +242,21 @@ function loopTune() {
   TUNE.forEach(([f, b]) => { tone(f, t, BEAT * b * 0.9, 0.07); t += BEAT * b; });
   setTimeout(loopTune, (t - ac.currentTime) * 1000 + 600);
 }
+// iPhones mute Web Audio when the silent switch is on, unless a real <audio> element is playing too
+function silentWavUrl() {
+  const n = 4410, b = new ArrayBuffer(44 + n), v = new DataView(b);
+  const w = (o, str) => [...str].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + n, true); w(8, "WAVE"); w(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 44100, true); v.setUint32(28, 44100, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  w(36, "data"); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128); // 8-bit silence
+  return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
+}
+let keepAlive;
 function startAudio() { // must run inside a tap, or phones block it
+  if (!keepAlive) { keepAlive = new Audio(silentWavUrl()); keepAlive.loop = true; keepAlive.setAttribute("playsinline", ""); }
+  keepAlive.play().catch(() => {});
   if (!ac) {
     if (navigator.audioSession) navigator.audioSession.type = "playback"; // lets newer iPhones play with the silent switch on
     ac = new (window.AudioContext || window.webkitAudioContext)();
