@@ -52,7 +52,7 @@
 <section id="setup" class="screen on">
   <h1>🎄 Finish the Christmas Song! 🎅</h1>
   <div class="muted">Take turns. Pick the word that finishes the song. Get it right for a point!</div>
-  <div class="muted" style="font-size:.8rem">v3 · with music 🎵</div>
+  <div class="muted" style="font-size:.8rem">v4 · each song plays its tune 🎵</div>
 
   <h2>Players</h2>
   <div class="players" id="players"></div>
@@ -68,6 +68,7 @@
   <div class="bar"><span id="qnum"></span><span id="mini"></span></div>
   <div class="turn" id="turn"></div>
   <div class="song" id="song"></div>
+  <div style="text-align:center;margin-top:8px"><button class="small" id="hear">🔁 Hear the tune again</button></div>
   <div class="lyric" id="lyric"></div>
   <div class="choices" id="choices"></div>
   <div class="feedback" id="feedback"></div>
@@ -104,17 +105,10 @@ const QUESTIONS = [
   ["O come, all ye faithful, joyful and ___", "triumphant", ["sleepy", "hungry", "happy"], "O Come, All Ye Faithful"],
   ["On the first day of Christmas my true love gave to me a partridge in a ___", "pear tree", ["pine tree", "apple tree", "teacup"], "The Twelve Days of Christmas"],
   ["Five golden ___", "rings", ["eggs", "bells", "geese"], "The Twelve Days of Christmas"],
-  ["Away in a manger, no crib for a ___", "bed", ["head", "sled", "dog"], "Away in a Manger"],
-  ["The little Lord Jesus laid down His sweet ___", "head", ["bed", "hat", "toys"], "Away in a Manger"],
-  ["The cattle are lowing, the Baby ___", "awakes", ["sleeps", "laughs", "sings"], "Away in a Manger"],
   ["Good King Wenceslas looked out on the feast of Stephen, when the snow lay round about, deep and crisp and ___", "even", ["cold", "white", "crunchy"], "Good King Wenceslas"],
   ["God rest ye merry, ___", "gentlemen", ["reindeer", "children", "snowmen"], "God Rest Ye Merry, Gentlemen"],
   ["O tidings of comfort and ___", "joy", ["toys", "cake", "snow"], "God Rest Ye Merry, Gentlemen"],
   ["Angels we have heard on ___", "high", ["the radio", "the roof", "TV"], "Angels We Have Heard on High"],
-  ["O little town of ___", "Bethlehem", ["Chicago", "the North Pole", "Snowville"], "O Little Town of Bethlehem"],
-  ["Over the river and through the wood, to Grandmother's house we ___", "go", ["row", "drive", "skip"], "Over the River and Through the Wood"],
-  ["The horse knows the way to carry the sleigh through the white and drifted ___", "snow", ["sand", "mud", "leaves"], "Over the River and Through the Wood"],
-  ["Here we come a-wassailing among the leaves so ___", "green", ["brown", "red", "tall"], "Here We Come A-Wassailing"],
 ];
 
 const $ = id => document.getElementById(id);
@@ -165,6 +159,7 @@ function ask() {
   $("mini").textContent = names.map((n, i) => `${n}: ${scores[i]}`).join("  ·  ");
   $("turn").textContent = `${names[p]}'s turn!`;
   $("song").textContent = `🎵 ${song}`;
+  playTune(song);
   $("lyric").innerHTML = esc(line).replace("___", '<span class="blank">?</span>');
   $("feedback").textContent = "";
   $("next").hidden = true;
@@ -192,6 +187,7 @@ function pick(btn, ok, ans, p) {
   $("next").hidden = false;
 }
 
+$("hear").onclick = () => { startAudio(); playTune(deck[q][3]); };
 $("next").onclick = () => { q++; q < deck.length ? ask() : finish(); };
 
 function finish() {
@@ -223,10 +219,30 @@ function snow(n) {
 // --- Sound: everything synthesized, no audio files ---
 let ac, master, muted = false;
 const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-// Jingle Bells chorus (public domain), note + beats
-const TUNE = "E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E.5 E.5 E1 D1 D1 E1 D2 G2 E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E.5 E.5 G1 G1 F1 D1 C4"
-  .split(" ").map(x => [523.25 * 2 ** (SEMI[x[0]] / 12), +x.slice(1)]);
-const BEAT = 0.28;
+// Public-domain melodies. Note + beats; ' = octave up, , = octave down, # / b = sharp / flat
+const MELODIES = {
+  "Jingle Bells": "E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E.5 E.5 E1 D1 D1 E1 D2 G2",
+  "Deck the Halls": "G1.5 F.5 E1 D1 C1 D1 E1 C1 D.5 E.5 F.5 D.5 E1.5 D.5 C1 B,1 C2",
+  "We Wish You a Merry Christmas": "G,1 C1 C.5 D.5 C.5 B,.5 A,1 A,1 A,1 D1 D.5 E.5 D.5 C.5 B,1 G,1 G,1 E1 E.5 F.5 E.5 D.5 C1 A,1 G,.5 G,.5 A,1 D1 B,1 C2",
+  "Silent Night": "G,1.5 A,.5 G,1 E,3 G,1.5 A,.5 G,1 E,3 D2 D1 B,3 C2 C1 G,3",
+  "Joy to the World": "C'1 B.75 A.25 G1.5 F.5 E1 D1 C3 G.5 A1.5 A.5 B1.5 B.5 C'3",
+  "O Christmas Tree": "G,1 C.75 C.25 C1.5 D.5 E.75 E.25 E1.5 E.5 D.5 E.5 F1 B,1 D1 C2",
+  "Up on the Housetop": "G1 G.5 A.5 G1 E1 C1 E1 G2",
+  "Jolly Old Saint Nicholas": "E1 E1 E1 E1 D1 D1 D2 C1 C1 C1 C1 E4",
+  "Hark! The Herald Angels Sing": "G,1 C1 C1.5 B,.5 C1 E1 E1 D1 G1 G1 G1.5 F.5 E1 D1 E2",
+  "O Come, All Ye Faithful": "G1 G2 D1 G1 A2 D2 B1 A1 B1 C'1 B2 A1 G1",
+  "The Twelve Days of Christmas": "D.5 D.5 D1 G.5 G.5 G1 F#.5 G.5 R1 D'1 E'.5 C'.5 B.5 G.5 A1 G2",
+  "Good King Wenceslas": "G1 G1 G1 A1 G1 G1 D2 E1 D1 E1 F#1 G2 G2",
+  "God Rest Ye Merry, Gentlemen": "E1 E1 B1 B1 A1 G1 F#1 E1 D1 E1 F#1 G1 A1 B3",
+  "Angels We Have Heard on High": "E1 E1 E1 G1 G1.5 F.5 E2 E1 D1 E1 G1 E1.5 D.5 C2",
+};
+const noteFreq = n => {
+  const [, l, acc, oct] = n.match(/^([A-G])([#b]?)([',]*)$/);
+  const semi = SEMI[l] + (acc === "#") - (acc === "b") + 12 * ([...oct].filter(c => c === "'").length - [...oct].filter(c => c === ",").length);
+  return 523.25 * 2 ** (semi / 12);
+};
+const BEAT = 0.3;
+let playing = [];
 
 function tone(freq, t, dur, vol, type = "triangle") {
   const o = ac.createOscillator(), g = ac.createGain();
@@ -236,11 +252,18 @@ function tone(freq, t, dur, vol, type = "triangle") {
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g).connect(master);
   o.start(t); o.stop(t + dur + 0.05);
+  return o;
 }
-function loopTune() {
-  let t = ac.currentTime + 0.1;
-  TUNE.forEach(([f, b]) => { tone(f, t, BEAT * b * 0.9, 0.07); t += BEAT * b; });
-  setTimeout(loopTune, (t - ac.currentTime) * 1000 + 600);
+function playTune(song) {
+  if (!ac) return;
+  playing.forEach(o => { try { o.stop(); } catch (e) {} });
+  playing = [];
+  let t = ac.currentTime + 0.15;
+  MELODIES[song].split(" ").forEach(x => {
+    const [, n, b] = x.match(/^(.+?)([\d.]+)$/);
+    if (n !== "R") playing.push(tone(noteFreq(n), t, BEAT * b * 0.9, 0.12));
+    t += BEAT * b;
+  });
 }
 // iPhones mute Web Audio when the silent switch is on, unless a real <audio> element is playing too
 function silentWavUrl() {
@@ -261,7 +284,6 @@ function startAudio() { // must run inside a tap, or phones block it
     if (navigator.audioSession) navigator.audioSession.type = "playback"; // lets newer iPhones play with the silent switch on
     ac = new (window.AudioContext || window.webkitAudioContext)();
     master = ac.createGain(); master.gain.value = muted ? 0 : 1; master.connect(ac.destination);
-    loopTune();
   }
   ac.resume();
 }
